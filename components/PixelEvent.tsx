@@ -39,7 +39,7 @@ const BLANK_RGB: [number, number, number] = [0xe3, 0xe9, 0xe3];
 
 type HSV = { h: number; s: number; v: number };
 type View = { scale: number; ox: number; oy: number };
-type BoardReply = { t: string | null; d: string };
+type BoardReply = { t: string | null; d: string; n?: number | null };
 type Label = { cell: number; nick: string; color: number; until: number };
 
 // ---------- кольори ----------
@@ -320,6 +320,9 @@ export default function PixelEvent() {
   const [secondsLeft, setSecondsLeft] = useState(POLL_MS / 1000);
   const [hover, setHover] = useState<string>("");
   const [canvasH, setCanvasH] = useState(360);
+  const [stored, setStored] = useState<number | null>(null); // скільки пікселів у базі
+  const [unsaved, setUnsaved] = useState(0); // скільки ще не дійшло до бази
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const sbRef = useRef<ReturnType<typeof createClient> | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -340,6 +343,7 @@ export default function PixelEvent() {
   const inflight = useRef(new Map<number, number>());
   const flushing = useRef(false);
   const failStreak = useRef(0);
+  const tokenRef = useRef<string | null>(null);
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSince = useRef<string | null>(null);
   const nextPollAt = useRef(0);
@@ -600,7 +604,7 @@ export default function PixelEvent() {
       for (const [k, c] of entries) {
         if (!pending.current.has(k)) pending.current.set(k, c);
       }
-      setMsg("Не вдалося зберегти пікселі, пробую ще раз…");
+      setMsg(`Не вдалося зберегти пікселі (${error.message}). Пробую ще раз…`);
       flushTimer.current = setTimeout(flush, 4000);
       return;
     }
@@ -688,10 +692,14 @@ export default function PixelEvent() {
       const { data, error } = await getSb().rpc("pixel_board_since", { p_since: sinceParam });
 
       if (error || !data) {
-        if (statusRef.current !== "ready") setStatus("error");
-        else setMsg("Не вдалося оновити поле. Спробую ще раз за 30 секунд.");
+        const why = error?.message ?? "порожня відповідь сервера";
+        if (statusRef.current !== "ready") {
+          setLoadError(why);
+          setStatus("error");
+        } else setMsg(`Не вдалося оновити поле (${why}). Спробую ще раз за 30 секунд.`);
         return;
       }
+      setLoadError(null);
 
       const reply = data as BoardReply;
       if (reply.t) lastSince.current = reply.t;
@@ -702,6 +710,7 @@ export default function PixelEvent() {
         }
       }
 
+      let parsed = 0;
       if (reply.d) {
         for (const part of reply.d.split(";")) {
           const [xs, ys, cs] = part.split(",");
@@ -710,8 +719,18 @@ export default function PixelEvent() {
           const c = parseInt(cs, 16);
           if (!(x >= 0 && x < SIZE && y >= 0 && y < SIZE && c >= 0 && c <= 0xffffff)) continue;
           const i = y * SIZE + x;
+          parsed++;
           if (pending.current.has(i) || inflight.current.has(i)) continue;
           setPixelData(i, c);
+        }
+      }
+
+      if (typeof reply.n === "number") setStored(reply.n);
+      if (full && typeof reply.n === "number") {
+        if (reply.n > 0 && parsed === 0) {
+          setLoadError("база віддала пікселі, але їх не вдалося розібрати");
+          setStatus("error");
+          return;
         }
       }
 
@@ -798,6 +817,14 @@ export default function PixelEvent() {
     });
     nextPollAt.current = Date.now() + POLL_MS;
 
+    // токен входу — потрібен, щоб дозберегти пікселі в момент закриття сторінки
+    void sb.auth.getSession().then(({ data }) => {
+      tokenRef.current = data.session?.access_token ?? null;
+    });
+    const { data: authSub } = sb.auth.onAuthStateChange((_e, session) => {
+      tokenRef.current = session?.access_token ?? null;
+    });
+
     // свій нік (для підпису, коли малюєш)
     void (async () => {
       const uid = await getClientUserId(sb);
@@ -851,6 +878,7 @@ export default function PixelEvent() {
     const tick = setInterval(() => {
       const left = Math.max(0, Math.ceil((nextPollAt.current - Date.now()) / 1000));
       setSecondsLeft(left);
+      setUnsaved(pending.current.size + inflight.current.size);
       if (left === 0 && document.visibilityState === "visible" && statusRef.current === "ready") {
         nextPollAt.current = Date.now() + POLL_MS;
         void loadBoard(false);
@@ -870,8 +898,38 @@ export default function PixelEvent() {
         void loadBoard(false);
       }
     }
+    // Закриття вкладки: звичайний запит може обірватися, тому все, що ще не
+    // збережено, відправляємо запитом із keepalive (браузер доведе його до кінця).
     function onPageHide() {
-      void flushRef.current();
+      const token = tokenRef.current;
+      const all = Array.from(pending.current.entries());
+      if (!token || all.length === 0) {
+        void flushRef.current();
+        return;
+      }
+      const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/place_pixels`;
+      for (let i = 0; i < all.length && i < BATCH * 8; i += BATCH) {
+        const chunk = all.slice(i, i + BATCH);
+        try {
+          void fetch(url, {
+            method: "POST",
+            keepalive: true,
+            headers: {
+              "Content-Type": "application/json",
+              apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string,
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              p_xs: chunk.map(([k]) => k % SIZE),
+              p_ys: chunk.map(([k]) => Math.floor(k / SIZE)),
+              p_colors: chunk.map(([, c]) => c),
+            }),
+          }).catch(() => {});
+        } catch {
+          /* нічого не поробиш — сторінка закривається */
+        }
+      }
+      pending.current.clear();
     }
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", onPageHide);
@@ -880,6 +938,7 @@ export default function PixelEvent() {
       alive = false;
       clearInterval(tick);
       clearInterval(fade);
+      authSub.subscription.unsubscribe();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onPageHide);
       void flushRef.current(); // дозберігаємо, що лишилось
@@ -1081,8 +1140,8 @@ export default function PixelEvent() {
         {status === "error" && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-base/90 p-4 text-center text-sm text-flag">
             <p>
-              Не вдалося завантажити поле. Перевір, що в Supabase виконано SQL з файлів
-              schema_stage12_pixel_event.sql і schema_stage13_pixel_colors.sql.
+              Не вдалося завантажити поле{loadError ? `: ${loadError}` : ""}. Перевір, що в Supabase
+              виконано SQL з файлів schema_stage12 … stage15 (pixel).
             </p>
             <button
               type="button"
@@ -1203,7 +1262,15 @@ export default function PixelEvent() {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-        <span>{hover ? `Клітинка ${hover}` : "Наведи на поле або торкнись його"}</span>
+        <span>
+          {hover ? `Клітинка ${hover}` : "Наведи на поле або торкнись його"}
+          {stored !== null && <> · у базі {stored} пікс.</>}
+          {unsaved > 0 ? (
+            <span className="text-gold"> · не збережено {unsaved}</span>
+          ) : (
+            <span className="text-mint"> · усе збережено</span>
+          )}
+        </span>
         <span className="flex items-center gap-2">
           Оновлення через {secondsLeft} с
           <button type="button" onClick={refreshNow} className="text-mint hover:underline">
