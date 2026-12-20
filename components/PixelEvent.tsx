@@ -165,9 +165,6 @@ function PixelBanner({ onOpen }: { onOpen: () => void }) {
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2 font-display text-base text-paper">
           Піксель-арт
-          <span className="rounded-full border border-gold/40 px-2 py-0.5 font-body text-[10px] text-gold">
-            тест
-          </span>
         </p>
         <p className="truncate text-xs text-muted">Одне поле на всіх. Залиш свій піксель.</p>
       </div>
@@ -1097,12 +1094,7 @@ export default function PixelEvent() {
   return (
     <section className="mb-5 rounded-2xl border border-border bg-surface p-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h2 className="font-display text-base text-paper">Піксель-арт</h2>
-          <span className="rounded-full border border-gold/40 px-2 py-0.5 text-[10px] text-gold">
-            тест
-          </span>
-        </div>
+        <h2 className="font-display text-base text-paper">Піксель-арт</h2>
         <button
           type="button"
           onClick={() => setOpenSaved(false)}
