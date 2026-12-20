@@ -37,9 +37,36 @@ const BASE_COLORS = [
 ];
 const BLANK_RGB: [number, number, number] = [0xe3, 0xe9, 0xe3];
 
+// Кольори поточної теми для полотна (воно малюється не CSS, тож читаємо змінні вручну).
+// Результат кешується й оновлюється, коли змінюється тема.
+type ThemeColors = { key: string; base: string; border: string; neon: string; paper: string; baseRgb: string };
+let themeCache: ThemeColors | null = null;
+function getThemeColors(): ThemeColors {
+  const root = document.documentElement;
+  const key = root.dataset.theme ?? "";
+  if (themeCache && themeCache.key === key) return themeCache;
+  const cs = getComputedStyle(root);
+  const read = (name: string, fallback: string) => {
+    const parts = cs.getPropertyValue(name).trim().split(/\s+/);
+    return parts.length === 3 && parts.every((x) => x !== "" && !Number.isNaN(Number(x)))
+      ? parts.join(",")
+      : fallback;
+  };
+  const base = read("--c-base", "10,15,12");
+  themeCache = {
+    key,
+    base: `rgb(${base})`,
+    baseRgb: base,
+    border: `rgb(${read("--c-border", "34,48,31")})`,
+    neon: `rgb(${read("--c-neon", "140,245,176")})`,
+    paper: `rgb(${read("--c-paper", "234,243,236")})`,
+  };
+  return themeCache;
+}
+
 type HSV = { h: number; s: number; v: number };
 type View = { scale: number; ox: number; oy: number };
-type BoardReply = { t: string | null; d: string };
+type BoardReply = { t: string | null; d: string; n?: number | null };
 type Label = { cell: number; nick: string; color: number; until: number };
 
 // ---------- кольори ----------
@@ -155,7 +182,7 @@ function PixelBanner({ onOpen }: { onOpen: () => void }) {
                 y={y}
                 width={1}
                 height={1}
-                fill={x + y < 4 ? "#8CF5B0" : "#6FD69A"}
+                style={{ fill: x + y < 4 ? "rgb(var(--c-neon))" : "rgb(var(--c-mint))" }}
               />
             ) : null
           )
@@ -165,9 +192,6 @@ function PixelBanner({ onOpen }: { onOpen: () => void }) {
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2 font-display text-base text-paper">
           Піксель-арт
-          <span className="rounded-full border border-gold/40 px-2 py-0.5 font-body text-[10px] text-gold">
-            тест
-          </span>
         </p>
         <p className="truncate text-xs text-muted">Одне поле на всіх. Залиш свій піксель.</p>
       </div>
@@ -320,6 +344,9 @@ export default function PixelEvent() {
   const [secondsLeft, setSecondsLeft] = useState(POLL_MS / 1000);
   const [hover, setHover] = useState<string>("");
   const [canvasH, setCanvasH] = useState(360);
+  const [stored, setStored] = useState<number | null>(null); // скільки пікселів у базі
+  const [unsaved, setUnsaved] = useState(0); // скільки ще не дійшло до бази
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const sbRef = useRef<ReturnType<typeof createClient> | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -339,6 +366,8 @@ export default function PixelEvent() {
   const pending = useRef(new Map<number, number>());
   const inflight = useRef(new Map<number, number>());
   const flushing = useRef(false);
+  const failStreak = useRef(0);
+  const tokenRef = useRef<string | null>(null);
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSince = useRef<string | null>(null);
   const nextPollAt = useRef(0);
@@ -408,8 +437,9 @@ export default function PixelEvent() {
     const dpr = window.devicePixelRatio || 1;
     const v = view.current;
 
+    const th = getThemeColors();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = "#0A0F0C";
+    ctx.fillStyle = th.base;
     ctx.fillRect(0, 0, w, h);
     ctx.imageSmoothingEnabled = false;
 
@@ -444,7 +474,7 @@ export default function PixelEvent() {
 
       const hc = hoverCell.current;
       if (hc !== null && v.scale >= 4 && modeRef.current === "draw") {
-        ctx.strokeStyle = "#8CF5B0";
+        ctx.strokeStyle = th.neon;
         ctx.lineWidth = 2;
         ctx.strokeRect(
           v.ox + (hc % SIZE) * v.scale + 1,
@@ -455,7 +485,7 @@ export default function PixelEvent() {
       }
     }
 
-    ctx.strokeStyle = "#22301F";
+    ctx.strokeStyle = th.border;
     ctx.lineWidth = 1;
     ctx.strokeRect(v.ox - 0.5, v.oy - 0.5, SIZE * v.scale + 1, SIZE * v.scale + 1);
 
@@ -493,9 +523,9 @@ export default function PixelEvent() {
         const bx = Math.min(w - bw - 2, Math.max(2, cx - bw / 2));
         let by = top - bh - 3;
         if (by < 2) by = top + Math.max(v.scale, 4) + 3;
-        ctx.fillStyle = "rgba(10,15,12,0.82)";
+        ctx.fillStyle = `rgba(${th.baseRgb},0.88)`;
         ctx.fillRect(bx, by, bw, bh);
-        ctx.fillStyle = "#EAF3EC";
+        ctx.fillStyle = th.paper;
         ctx.fillText(l.nick, bx + bw / 2, by + bh / 2 + 0.5);
         ctx.globalAlpha = 1;
       });
@@ -599,17 +629,16 @@ export default function PixelEvent() {
       for (const [k, c] of entries) {
         if (!pending.current.has(k)) pending.current.set(k, c);
       }
-      setMsg("Не вдалося зберегти пікселі, пробую ще раз…");
+      setMsg(`Не вдалося зберегти пікселі (${error.message}). Пробую ще раз…`);
       flushTimer.current = setTimeout(flush, 4000);
       return;
     }
 
-    if ((data as number) < entries.length) {
-      setMsg("Забагато пікселів за хвилину — частину не збережено. Зачекай трохи.");
-      void loadBoardRef.current(true);
-    } else {
-      setMsg(null);
-      // повідомляємо інших: хто й де зараз малює (лише коли збережено)
+    // Скільки пікселів сервер реально зберіг (він бере їх із початку пачки)
+    const accepted = typeof data === "number" ? Math.max(0, Math.min(data, entries.length)) : 0;
+
+    // Повідомляємо інших, хто й де зараз малює (лише те, що збережено)
+    if (accepted > 0) {
       const ch = channelRef.current;
       if (ch && channelReady.current && me.current.nick) {
         void ch.send({
@@ -618,11 +647,33 @@ export default function PixelEvent() {
           payload: {
             u: me.current.id,
             n: me.current.nick,
-            p: entries.map(([k, c]) => [k % SIZE, Math.floor(k / SIZE), c]),
+            p: entries.slice(0, accepted).map(([k, c]) => [k % SIZE, Math.floor(k / SIZE), c]),
           },
         });
       }
     }
+
+    if (accepted < entries.length) {
+      // Решту не губимо: повертаємо в чергу й дозберігаємо за мить
+      for (const [k, c] of entries.slice(accepted)) {
+        if (!pending.current.has(k)) pending.current.set(k, c);
+      }
+      failStreak.current = accepted === 0 ? failStreak.current + 1 : 0;
+      if (failStreak.current >= 6) {
+        // сервер уперто відхиляє (наприклад, бан) — припиняємо й повертаємо полю справжній вигляд
+        pending.current.clear();
+        failStreak.current = 0;
+        setMsg("Не вдалося зберегти пікселі. Спробуй пізніше.");
+        void loadBoardRef.current(true);
+        return;
+      }
+      setMsg("Малюєш дуже швидко, дозберігаю…");
+      flushTimer.current = setTimeout(flush, 2000);
+      return;
+    }
+
+    failStreak.current = 0;
+    setMsg(null);
 
     if (pending.current.size > 0) {
       flushTimer.current = setTimeout(flush, pending.current.size >= BATCH ? 0 : FLUSH_MS);
@@ -633,7 +684,7 @@ export default function PixelEvent() {
   flushRef.current = flush;
 
   const scheduleFlush = useCallback(() => {
-    if (pending.current.size >= BATCH) {
+    if (pending.current.size >= BATCH && failStreak.current === 0) {
       void flush();
       return;
     }
@@ -666,10 +717,14 @@ export default function PixelEvent() {
       const { data, error } = await getSb().rpc("pixel_board_since", { p_since: sinceParam });
 
       if (error || !data) {
-        if (statusRef.current !== "ready") setStatus("error");
-        else setMsg("Не вдалося оновити поле. Спробую ще раз за 30 секунд.");
+        const why = error?.message ?? "порожня відповідь сервера";
+        if (statusRef.current !== "ready") {
+          setLoadError(why);
+          setStatus("error");
+        } else setMsg(`Не вдалося оновити поле (${why}). Спробую ще раз за 30 секунд.`);
         return;
       }
+      setLoadError(null);
 
       const reply = data as BoardReply;
       if (reply.t) lastSince.current = reply.t;
@@ -680,6 +735,7 @@ export default function PixelEvent() {
         }
       }
 
+      let parsed = 0;
       if (reply.d) {
         for (const part of reply.d.split(";")) {
           const [xs, ys, cs] = part.split(",");
@@ -688,8 +744,18 @@ export default function PixelEvent() {
           const c = parseInt(cs, 16);
           if (!(x >= 0 && x < SIZE && y >= 0 && y < SIZE && c >= 0 && c <= 0xffffff)) continue;
           const i = y * SIZE + x;
+          parsed++;
           if (pending.current.has(i) || inflight.current.has(i)) continue;
           setPixelData(i, c);
+        }
+      }
+
+      if (typeof reply.n === "number") setStored(reply.n);
+      if (full && typeof reply.n === "number") {
+        if (reply.n > 0 && parsed === 0) {
+          setLoadError("база віддала пікселі, але їх не вдалося розібрати");
+          setStatus("error");
+          return;
         }
       }
 
@@ -776,6 +842,14 @@ export default function PixelEvent() {
     });
     nextPollAt.current = Date.now() + POLL_MS;
 
+    // токен входу — потрібен, щоб дозберегти пікселі в момент закриття сторінки
+    void sb.auth.getSession().then(({ data }) => {
+      tokenRef.current = data.session?.access_token ?? null;
+    });
+    const { data: authSub } = sb.auth.onAuthStateChange((_e, session) => {
+      tokenRef.current = session?.access_token ?? null;
+    });
+
     // свій нік (для підпису, коли малюєш)
     void (async () => {
       const uid = await getClientUserId(sb);
@@ -829,6 +903,7 @@ export default function PixelEvent() {
     const tick = setInterval(() => {
       const left = Math.max(0, Math.ceil((nextPollAt.current - Date.now()) / 1000));
       setSecondsLeft(left);
+      setUnsaved(pending.current.size + inflight.current.size);
       if (left === 0 && document.visibilityState === "visible" && statusRef.current === "ready") {
         nextPollAt.current = Date.now() + POLL_MS;
         void loadBoard(false);
@@ -848,8 +923,38 @@ export default function PixelEvent() {
         void loadBoard(false);
       }
     }
+    // Закриття вкладки: звичайний запит може обірватися, тому все, що ще не
+    // збережено, відправляємо запитом із keepalive (браузер доведе його до кінця).
     function onPageHide() {
-      void flushRef.current();
+      const token = tokenRef.current;
+      const all = Array.from(pending.current.entries());
+      if (!token || all.length === 0) {
+        void flushRef.current();
+        return;
+      }
+      const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/place_pixels`;
+      for (let i = 0; i < all.length && i < BATCH * 8; i += BATCH) {
+        const chunk = all.slice(i, i + BATCH);
+        try {
+          void fetch(url, {
+            method: "POST",
+            keepalive: true,
+            headers: {
+              "Content-Type": "application/json",
+              apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string,
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              p_xs: chunk.map(([k]) => k % SIZE),
+              p_ys: chunk.map(([k]) => Math.floor(k / SIZE)),
+              p_colors: chunk.map(([, c]) => c),
+            }),
+          }).catch(() => {});
+        } catch {
+          /* нічого не поробиш — сторінка закривається */
+        }
+      }
+      pending.current.clear();
     }
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", onPageHide);
@@ -858,6 +963,7 @@ export default function PixelEvent() {
       alive = false;
       clearInterval(tick);
       clearInterval(fade);
+      authSub.subscription.unsubscribe();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onPageHide);
       void flushRef.current(); // дозберігаємо, що лишилось
@@ -1016,12 +1122,7 @@ export default function PixelEvent() {
   return (
     <section className="mb-5 rounded-2xl border border-border bg-surface p-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h2 className="font-display text-base text-paper">Піксель-арт</h2>
-          <span className="rounded-full border border-gold/40 px-2 py-0.5 text-[10px] text-gold">
-            тест
-          </span>
-        </div>
+        <h2 className="font-display text-base text-paper">Піксель-арт</h2>
         <button
           type="button"
           onClick={() => setOpenSaved(false)}
@@ -1059,8 +1160,8 @@ export default function PixelEvent() {
         {status === "error" && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-base/90 p-4 text-center text-sm text-flag">
             <p>
-              Не вдалося завантажити поле. Перевір, що в Supabase виконано SQL з файлів
-              schema_stage12_pixel_event.sql і schema_stage13_pixel_colors.sql.
+              Не вдалося завантажити поле{loadError ? `: ${loadError}` : ""}. Перевір, що в Supabase
+              виконано SQL з файлів schema_stage12 … stage15 (pixel).
             </p>
             <button
               type="button"
@@ -1181,7 +1282,15 @@ export default function PixelEvent() {
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-        <span>{hover ? `Клітинка ${hover}` : "Наведи на поле або торкнись його"}</span>
+        <span>
+          {hover ? `Клітинка ${hover}` : "Наведи на поле або торкнись його"}
+          {stored !== null && <> · у базі {stored} пікс.</>}
+          {unsaved > 0 ? (
+            <span className="text-gold"> · не збережено {unsaved}</span>
+          ) : (
+            <span className="text-mint"> · усе збережено</span>
+          )}
+        </span>
         <span className="flex items-center gap-2">
           Оновлення через {secondsLeft} с
           <button type="button" onClick={refreshNow} className="text-mint hover:underline">

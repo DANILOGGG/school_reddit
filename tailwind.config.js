@@ -1,4 +1,9 @@
 /** @type {import('tailwindcss').Config} */
+
+// Кольори беруться зі змінних, які задає тема (див. lib/theme.ts).
+// Формат rgb(var(--c-x) / <alpha-value>) зберігає прозорості на кшталт bg-base/70.
+const c = (name) => `rgb(var(--c-${name}) / <alpha-value>)`;
+
 module.exports = {
   content: [
     "./app/**/*.{js,ts,jsx,tsx}",
@@ -7,23 +12,23 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // Основний фон — майже чорний з легким зеленим підтоном
-        base: "#0A0F0C",
-        surface: "#10170F",
-        surfaceRaised: "#151E14",
-        border: "#22301F",
-        // Відтінки зеленого — від глибокого до яскравого
-        moss: "#1F3D2B",
-        forest: "#2C5F3E",
-        chalk: "#3E8E5C",
-        mint: "#6FD69A",
-        neon: "#8CF5B0",
+        // Фони
+        base: c("base"),
+        surface: c("surface"),
+        surfaceRaised: c("surfaceRaised"),
+        border: c("border"),
+        // Відтінки акценту — від глибокого до яскравого
+        moss: c("moss"),
+        forest: c("forest"),
+        chalk: c("chalk"),
+        mint: c("mint"),
+        neon: c("neon"),
         // Текст
-        paper: "#EAF3EC",
-        muted: "#8FA396",
-        // Акценти
-        flag: "#E0574B",
-        gold: "#E0B84B",
+        paper: c("paper"),
+        muted: c("muted"),
+        // Службові
+        flag: c("flag"),
+        gold: c("gold"),
       },
       fontFamily: {
         display: ["Georgia", "Cambria", "serif"],
