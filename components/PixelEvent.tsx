@@ -339,6 +339,7 @@ export default function PixelEvent() {
   const pending = useRef(new Map<number, number>());
   const inflight = useRef(new Map<number, number>());
   const flushing = useRef(false);
+  const failStreak = useRef(0);
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSince = useRef<string | null>(null);
   const nextPollAt = useRef(0);
@@ -604,12 +605,11 @@ export default function PixelEvent() {
       return;
     }
 
-    if ((data as number) < entries.length) {
-      setMsg("Забагато пікселів за хвилину — частину не збережено. Зачекай трохи.");
-      void loadBoardRef.current(true);
-    } else {
-      setMsg(null);
-      // повідомляємо інших: хто й де зараз малює (лише коли збережено)
+    // Скільки пікселів сервер реально зберіг (він бере їх із початку пачки)
+    const accepted = typeof data === "number" ? Math.max(0, Math.min(data, entries.length)) : 0;
+
+    // Повідомляємо інших, хто й де зараз малює (лише те, що збережено)
+    if (accepted > 0) {
       const ch = channelRef.current;
       if (ch && channelReady.current && me.current.nick) {
         void ch.send({
@@ -618,11 +618,33 @@ export default function PixelEvent() {
           payload: {
             u: me.current.id,
             n: me.current.nick,
-            p: entries.map(([k, c]) => [k % SIZE, Math.floor(k / SIZE), c]),
+            p: entries.slice(0, accepted).map(([k, c]) => [k % SIZE, Math.floor(k / SIZE), c]),
           },
         });
       }
     }
+
+    if (accepted < entries.length) {
+      // Решту не губимо: повертаємо в чергу й дозберігаємо за мить
+      for (const [k, c] of entries.slice(accepted)) {
+        if (!pending.current.has(k)) pending.current.set(k, c);
+      }
+      failStreak.current = accepted === 0 ? failStreak.current + 1 : 0;
+      if (failStreak.current >= 6) {
+        // сервер уперто відхиляє (наприклад, бан) — припиняємо й повертаємо полю справжній вигляд
+        pending.current.clear();
+        failStreak.current = 0;
+        setMsg("Не вдалося зберегти пікселі. Спробуй пізніше.");
+        void loadBoardRef.current(true);
+        return;
+      }
+      setMsg("Малюєш дуже швидко, дозберігаю…");
+      flushTimer.current = setTimeout(flush, 2000);
+      return;
+    }
+
+    failStreak.current = 0;
+    setMsg(null);
 
     if (pending.current.size > 0) {
       flushTimer.current = setTimeout(flush, pending.current.size >= BATCH ? 0 : FLUSH_MS);
@@ -633,7 +655,7 @@ export default function PixelEvent() {
   flushRef.current = flush;
 
   const scheduleFlush = useCallback(() => {
-    if (pending.current.size >= BATCH) {
+    if (pending.current.size >= BATCH && failStreak.current === 0) {
       void flush();
       return;
     }
