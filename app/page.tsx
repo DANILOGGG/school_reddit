@@ -5,6 +5,7 @@ import { POST_SELECT, POSTS_PAGE_SIZE } from "@/lib/queries";
 import PostCard from "@/components/PostCard";
 import GroupsStrip from "@/components/GroupsStrip";
 import LiveFeed from "@/components/LiveFeed";
+import PixelEvent from "@/components/PixelEvent";
 import type { Post } from "@/lib/types";
 
 export const revalidate = 0;
@@ -74,6 +75,7 @@ export default async function HomePage({
       <Suspense fallback={null}>
         <GroupsStrip userId={user?.id ?? null} />
       </Suspense>
+      <PixelEvent />
       {activeLabel && (
         <p className="mb-3 text-sm text-muted">
           Категорія: <span className="text-paper">{activeLabel}</span>
