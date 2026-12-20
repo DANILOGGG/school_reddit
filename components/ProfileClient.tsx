@@ -283,6 +283,24 @@ export default function ProfileClient({
       )}
 
       <Link
+        href="/settings"
+        className="mb-3 flex items-center justify-between rounded-2xl border border-border bg-surface p-4 transition hover:border-chalk"
+      >
+        <span className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-moss text-lg">
+            ⚙️
+          </span>
+          <span>
+            <span className="block font-medium text-paper">Налаштування</span>
+            <span className="block text-xs text-muted">
+              Тема, масштаб, про сайт, підтримка
+            </span>
+          </span>
+        </span>
+        <span className="text-mint">→</span>
+      </Link>
+
+      <Link
         href="/profile/stats"
         className="mb-5 flex items-center justify-between rounded-2xl border border-border bg-surface p-4 transition hover:border-chalk"
       >
