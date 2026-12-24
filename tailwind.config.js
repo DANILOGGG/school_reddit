@@ -31,8 +31,10 @@ module.exports = {
         gold: c("gold"),
       },
       fontFamily: {
-        display: ["Georgia", "Cambria", "serif"],
-        body: ["-apple-system", "Segoe UI", "sans-serif"],
+        // Самі шрифти й запасний варіант задає globals.css (змінні --font-*),
+        // щоб у налаштуваннях можна було перемикати «квадратний» і «класичний».
+        display: ["var(--font-display)"],
+        body: ["var(--font-body)"],
       },
     },
   },
