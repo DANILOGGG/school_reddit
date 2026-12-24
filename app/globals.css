@@ -2,25 +2,411 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Кольори теми задаються змінними --c-* (їх генерує layout.tsx із lib/theme.ts). */
+/* ================================================================
+   Кольори теми задаються змінними --c-* (їх генерує layout.tsx із lib/theme.ts).
+   Шрифти, значки й фон перемикаються атрибутами на <html>:
+   data-font, data-icons, data-fx (ставляться з cookie, змінюються в налаштуваннях).
+   ================================================================ */
 
+:root {
+  --sh: 0 0 0; /* колір тіней */
+  --sh-a: 0.45; /* їх сила (у світлих темах слабша) */
+}
+html[data-theme$="-light"] {
+  --sh-a: 0.14;
+}
+
+/* ---------- шрифти ---------- */
+/* --f-russo і --f-rubik приходять із next/font у layout.tsx */
+html {
+  --font-display: var(--f-russo), "Arial Black", Georgia, serif;
+  --font-body: var(--f-rubik), -apple-system, "Segoe UI", sans-serif;
+}
+html[data-font="classic"] {
+  --font-display: Georgia, Cambria, serif;
+  --font-body: -apple-system, "Segoe UI", sans-serif;
+}
+/* Russo One має лише одну товщину: без цього браузер «розтягує» її штучним жирним */
+.font-display {
+  font-synthesis-weight: none;
+  letter-spacing: 0.01em;
+}
+html[data-font="classic"] .font-display {
+  letter-spacing: normal;
+}
+
+/* ---------- база ---------- */
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
 body {
   background-color: rgb(var(--c-base));
   color: rgb(var(--c-paper));
 }
-
 ::selection {
   background-color: rgb(var(--c-forest));
   color: rgb(var(--c-paper));
 }
-
 * {
   scrollbar-color: rgb(var(--c-forest)) rgb(var(--c-surface));
 }
-
-/* Плавна зміна теми без миготіння при першому завантаженні */
 body,
 header,
 section {
   transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--c-chalk) / 0.22);
+}
+
+/* ================================================================
+   Сучасні кнопки й картки (діє на весь сайт без правок кожного файлу)
+   ================================================================ */
+
+/* Головні кнопки: градієнт акценту, м'яка тінь, «натискання» */
+a.bg-chalk,
+button.bg-chalk {
+  background-image: linear-gradient(135deg, rgb(var(--c-chalk)), rgb(var(--c-mint)));
+  box-shadow: 0 8px 20px -10px rgb(var(--c-chalk) / 0.85);
+  transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+}
+a.bg-chalk:hover,
+button.bg-chalk:hover {
+  filter: brightness(1.07);
+}
+a.bg-chalk:active,
+button.bg-chalk:active {
+  transform: scale(0.97);
+}
+
+/* Картки: легкий градієнт зверху, внутрішній відблиск і м'яка тінь */
+.bg-surface.rounded-2xl,
+.bg-surface.rounded-3xl {
+  background-image: linear-gradient(165deg, rgb(var(--c-surfaceRaised) / 0.55), transparent 60%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.035),
+    0 12px 28px -20px rgb(var(--sh) / var(--sh-a));
+}
+a.bg-surface.rounded-2xl {
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+a.bg-surface.rounded-2xl:hover {
+  transform: translateY(-1px);
+}
+
+/* ================================================================
+   Логотип у шапці
+   ================================================================ */
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.8rem;
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  line-height: 1;
+  color: rgb(var(--c-base));
+  background: linear-gradient(145deg, rgb(var(--c-mint)), rgb(var(--c-chalk)));
+  box-shadow: 0 8px 18px -8px rgb(var(--c-chalk) / 0.8), inset 0 1px 0 rgb(255 255 255 / 0.35);
+}
+
+/* ================================================================
+   Нижнє меню («док»)
+   ================================================================ */
+.dock {
+  box-shadow: 0 18px 40px -16px rgb(var(--sh) / calc(var(--sh-a) + 0.15)),
+    inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+
+/* Велика центральна кнопка */
+.nav-plus {
+  display: grid;
+  place-items: center;
+  width: 3.1rem;
+  height: 3.1rem;
+  margin-top: -1.1rem;
+  border-radius: 1.1rem;
+  color: rgb(var(--c-base));
+  background: linear-gradient(145deg, rgb(var(--c-mint)), rgb(var(--c-chalk)));
+  box-shadow: 0 12px 24px -8px rgb(var(--c-chalk) / 0.75), inset 0 1px 0 rgb(255 255 255 / 0.4);
+  transition: transform 0.18s ease;
+}
+.nav-plus:hover {
+  transform: translateY(-2px) rotate(90deg);
+}
+.nav-plus:active {
+  transform: scale(0.92);
+}
+
+/* Спільне для всіх стилів значків */
+.ni-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.1rem 0;
+}
+.ni-box {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.95rem;
+  color: rgb(var(--c-muted));
+  transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+.ni-item:hover .ni-box {
+  color: rgb(var(--c-paper));
+}
+.ni-item:active .ni-box {
+  transform: scale(0.9);
+}
+.ni-item[data-active="true"] .ni-box {
+  color: rgb(var(--c-chalk));
+}
+.ni-svg {
+  width: 1.55rem;
+  height: 1.55rem;
+  overflow: visible;
+}
+.ni-fill,
+.ni-line {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ni-fill {
+  display: none;
+  fill: currentColor;
+  stroke: none;
+}
+.ni-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+}
+.ni-avatar {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: rgb(var(--c-surfaceRaised));
+  color: rgb(var(--c-mint));
+  box-shadow: 0 0 0 1.5px rgb(var(--c-border));
+}
+.ni-item[data-active="true"] .ni-avatar {
+  box-shadow: 0 0 0 2px rgb(var(--c-chalk));
+}
+
+/* Точка під активним значком (у всіх стилях, крім «плиток») */
+.ni-item[data-active="true"] .ni-box::after {
+  content: "";
+  position: absolute;
+  bottom: -0.2rem;
+  left: 50%;
+  width: 0.28rem;
+  height: 0.28rem;
+  margin-left: -0.14rem;
+  border-radius: 9999px;
+  background: rgb(var(--c-chalk));
+}
+
+/* --- стиль «Контур» --- */
+:is(html[data-icons="line"] .ni-live, .ni-prev[data-ipreview="line"]) .ni-item[data-active="true"] .ni-line {
+  stroke-width: 2.4;
+}
+
+/* --- стиль «Суцільні» --- */
+:is(html[data-icons="solid"] .ni-live, .ni-prev[data-ipreview="solid"]) .ni-fill {
+  display: block;
+}
+:is(html[data-icons="solid"] .ni-live, .ni-prev[data-ipreview="solid"]) .ni-line {
+  stroke-width: 1.2;
+}
+
+/* --- стиль «Дует» --- */
+:is(html[data-icons="duo"] .ni-live, .ni-prev[data-ipreview="duo"]) .ni-fill {
+  display: block;
+  opacity: 0.22;
+}
+:is(html[data-icons="duo"] .ni-live, .ni-prev[data-ipreview="duo"]) .ni-item[data-active="true"] .ni-fill {
+  opacity: 0.42;
+}
+
+/* --- стиль «Плитки»: кожен значок у квадраті-«сквірклі», разом виглядають як набір --- */
+:is(html[data-icons="tile"] .ni-live, .ni-prev[data-ipreview="tile"]) .ni-box {
+  background: rgb(var(--c-surfaceRaised));
+  box-shadow: inset 0 0 0 1px rgb(var(--c-border));
+}
+:is(html[data-icons="tile"] .ni-live, .ni-prev[data-ipreview="tile"]) .ni-box::after {
+  display: none;
+}
+:is(html[data-icons="tile"] .ni-live, .ni-prev[data-ipreview="tile"]) .ni-item[data-active="true"] .ni-box {
+  background: linear-gradient(145deg, rgb(var(--c-mint)), rgb(var(--c-chalk)));
+  color: rgb(var(--c-base));
+  box-shadow: 0 10px 20px -8px rgb(var(--c-chalk) / 0.75), inset 0 1px 0 rgb(255 255 255 / 0.4);
+  transform: translateY(-3px);
+}
+:is(html[data-icons="tile"] .ni-live, .ni-prev[data-ipreview="tile"]) .ni-item[data-active="true"] .ni-avatar {
+  box-shadow: 0 0 0 2px rgb(var(--c-base));
+}
+
+/* ================================================================
+   Анімовані фони (обраний видно за html[data-fx])
+   ================================================================ */
+.fx-root {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.fx {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+html[data-fx="aurora"] .fx-aurora,
+html[data-fx="pixels"] .fx-pixels,
+html[data-fx="grid"] .fx-grid,
+html[data-fx="stars"] .fx-stars {
+  display: block;
+}
+
+/* Сяйво: три великі м'які плями повільно пливуть */
+.fx-aurora i {
+  position: absolute;
+  width: 70vmax;
+  height: 70vmax;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(var(--c-chalk) / 0.3) 0%, transparent 62%);
+  animation: fx-drift 38s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.fx-aurora i:nth-child(1) {
+  left: -25vmax;
+  top: -32vmax;
+}
+.fx-aurora i:nth-child(2) {
+  right: -32vmax;
+  top: 8vh;
+  background: radial-gradient(circle, rgb(var(--c-mint) / 0.2) 0%, transparent 62%);
+  animation-duration: 48s;
+  animation-delay: -14s;
+}
+.fx-aurora i:nth-child(3) {
+  left: 8vw;
+  bottom: -48vmax;
+  background: radial-gradient(circle, rgb(var(--c-forest) / 0.4) 0%, transparent 62%);
+  animation-duration: 56s;
+  animation-delay: -22s;
+}
+html[data-theme$="-light"] .fx-aurora {
+  opacity: 0.55;
+}
+@keyframes fx-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(8vmax, 6vmax, 0) scale(1.15);
+  }
+  100% {
+    transform: translate3d(-6vmax, 12vmax, 0) scale(0.95);
+  }
+}
+
+/* Пікселі: маленькі квадрати підпливають угору */
+.fx-pixels i {
+  position: absolute;
+  bottom: -24px;
+  left: var(--l);
+  width: var(--s);
+  height: var(--s);
+  border-radius: 2px;
+  background: rgb(var(--c-chalk) / 0.4);
+  animation: fx-rise var(--d) linear infinite;
+  animation-delay: var(--dl);
+  will-change: transform;
+}
+.fx-pixels i:nth-child(3n) {
+  background: rgb(var(--c-mint) / 0.32);
+}
+.fx-pixels i:nth-child(4n + 1) {
+  background: rgb(var(--c-forest) / 0.6);
+}
+@keyframes fx-rise {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--x), -112vh, 0) rotate(90deg);
+    opacity: 0;
+  }
+}
+
+/* Сітка: тонка сітка, що ледь рухається, світліша угорі */
+.fx-grid i {
+  position: absolute;
+  inset: -44px;
+  background-image: linear-gradient(rgb(var(--c-chalk) / 0.13) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--c-chalk) / 0.13) 1px, transparent 1px);
+  background-size: 44px 44px;
+  animation: fx-grid 16s linear infinite;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 15%, #000 0%, transparent 75%);
+  mask-image: radial-gradient(ellipse at 50% 15%, #000 0%, transparent 75%);
+}
+@keyframes fx-grid {
+  to {
+    transform: translate3d(44px, 44px, 0);
+  }
+}
+
+/* Зорі: точки тихо мерехтять */
+.fx-stars i {
+  position: absolute;
+  left: var(--l);
+  top: var(--t);
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background: rgb(var(--c-neon));
+  opacity: 0.1;
+  animation: fx-twinkle var(--d) ease-in-out infinite;
+  animation-delay: var(--dl);
+}
+@keyframes fx-twinkle {
+  0%,
+  100% {
+    opacity: 0.08;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 0.8;
+    transform: scale(1.3);
+  }
+}
+
+/* Якщо в системі вимкнені анімації, фон стоїть на місці */
+@media (prefers-reduced-motion: reduce) {
+  .fx i {
+    animation: none !important;
+  }
+  .nav-plus:hover {
+    transform: none;
+  }
 }
