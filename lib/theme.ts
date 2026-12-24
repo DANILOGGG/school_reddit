@@ -193,3 +193,45 @@ export function normalizeZoom(value: string | number | undefined | null): number
   if (!Number.isFinite(n)) return DEFAULT_ZOOM;
   return Math.min(160, Math.max(80, Math.round(n)));
 }
+
+// ---------- фон, значки, шрифт ----------
+
+export const FX_COOKIE = "fx";
+export const ICONS_COOKIE = "icons";
+export const FONT_COOKIE = "font";
+
+export const FX_OPTIONS = [
+  { id: "aurora", label: "Сяйво", hint: "м'які кольорові плями пливуть повільно" },
+  { id: "pixels", label: "Пікселі", hint: "маленькі квадрати підпливають угору" },
+  { id: "grid", label: "Сітка", hint: "тонка сітка, що ледь рухається" },
+  { id: "stars", label: "Зорі", hint: "точки, що тихо мерехтять" },
+  { id: "none", label: "Без фону", hint: "рівний колір, без анімації" },
+] as const;
+export type FxId = (typeof FX_OPTIONS)[number]["id"];
+export const DEFAULT_FX: FxId = "aurora";
+
+export const ICON_STYLES = [
+  { id: "tile", label: "Плитки", hint: "кожен значок у своєму квадраті" },
+  { id: "duo", label: "Дует", hint: "контур із м'якою заливкою" },
+  { id: "solid", label: "Суцільні", hint: "повністю зафарбовані" },
+  { id: "line", label: "Контур", hint: "тонкі лінії" },
+] as const;
+export type IconStyleId = (typeof ICON_STYLES)[number]["id"];
+export const DEFAULT_ICONS: IconStyleId = "tile";
+
+export const FONT_OPTIONS = [
+  { id: "square", label: "Квадратний", hint: "Russo One + Rubik" },
+  { id: "classic", label: "Класичний", hint: "Georgia + системний" },
+] as const;
+export type FontId = (typeof FONT_OPTIONS)[number]["id"];
+export const DEFAULT_FONT: FontId = "square";
+
+export function normalizeFx(v: string | undefined | null): FxId {
+  return (FX_OPTIONS.find((o) => o.id === v)?.id ?? DEFAULT_FX) as FxId;
+}
+export function normalizeIcons(v: string | undefined | null): IconStyleId {
+  return (ICON_STYLES.find((o) => o.id === v)?.id ?? DEFAULT_ICONS) as IconStyleId;
+}
+export function normalizeFont(v: string | undefined | null): FontId {
+  return (FONT_OPTIONS.find((o) => o.id === v)?.id ?? DEFAULT_FONT) as FontId;
+}
