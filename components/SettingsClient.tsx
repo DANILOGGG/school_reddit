@@ -5,14 +5,24 @@ import Link from "next/link";
 import {
   ACCENT_ORDER,
   DEFAULT_ZOOM,
+  FONT_COOKIE,
+  FONT_OPTIONS,
+  FX_COOKIE,
+  FX_OPTIONS,
+  ICONS_COOKIE,
+  ICON_STYLES,
   THEMES,
   THEME_COOKIE,
   THEME_MAP,
   ZOOM_COOKIE,
   ZOOM_OPTIONS,
   normalizeZoom,
+  type FontId,
+  type FxId,
+  type IconStyleId,
   type Mode,
 } from "@/lib/theme";
+import { BellGlyph, ChatGlyph, GearGlyph, HomeGlyph } from "@/components/NavIcons";
 
 function setCookie(name: string, value: string) {
   document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=31536000; samesite=lax`;
@@ -64,19 +74,79 @@ function ThemeCard({
   );
 }
 
+// Картка вибору з назвою й підписом (для фону, значків, шрифту)
+function OptionCard({
+  selected,
+  onPick,
+  title,
+  hint,
+  children,
+}: {
+  selected: boolean;
+  onPick: () => void;
+  title: string;
+  hint: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      aria-pressed={selected}
+      className={`rounded-2xl border p-3 text-left transition ${
+        selected ? "border-chalk ring-2 ring-chalk" : "border-border hover:border-muted"
+      }`}
+    >
+      {children}
+      <span className="flex items-center justify-between">
+        <span className="text-sm font-medium text-paper">{title}</span>
+        {selected && <span className="text-xs text-mint">✓</span>}
+      </span>
+      <span className="mt-0.5 block text-xs text-muted">{hint}</span>
+    </button>
+  );
+}
+
+const PREVIEW_GLYPHS = [HomeGlyph, ChatGlyph, BellGlyph, GearGlyph];
+
 export default function SettingsClient({
   initialTheme,
   initialZoom,
+  initialFx,
+  initialIcons,
+  initialFont,
   donateUrl,
   telegramUrl,
 }: {
   initialTheme: string;
   initialZoom: number;
+  initialFx: FxId;
+  initialIcons: IconStyleId;
+  initialFont: FontId;
   donateUrl: string;
   telegramUrl: string;
 }) {
   const [theme, setTheme] = useState(initialTheme);
   const [zoom, setZoom] = useState(initialZoom);
+  const [fx, setFx] = useState<FxId>(initialFx);
+  const [icons, setIcons] = useState<IconStyleId>(initialIcons);
+  const [font, setFont] = useState<FontId>(initialFont);
+
+  function applyFx(id: FxId) {
+    setFx(id);
+    document.documentElement.dataset.fx = id;
+    setCookie(FX_COOKIE, id);
+  }
+  function applyIcons(id: IconStyleId) {
+    setIcons(id);
+    document.documentElement.dataset.icons = id;
+    setCookie(ICONS_COOKIE, id);
+  }
+  function applyFont(id: FontId) {
+    setFont(id);
+    document.documentElement.dataset.font = id;
+    setCookie(FONT_COOKIE, id);
+  }
 
   function applyTheme(id: string) {
     setTheme(id);
@@ -135,6 +205,88 @@ export default function SettingsClient({
           </div>
         ))}
         <p className="text-xs text-muted">Усього тем: {THEMES.length}.</p>
+      </section>
+
+      <section>
+        <h2 className="mb-1 font-display text-lg text-paper">Фон</h2>
+        <p className="mb-3 text-sm text-muted">
+          Тиха анімація за контентом. Колір підлаштовується під тему. Якщо в телефоні вимкнені
+          анімації, фон стоїть на місці.
+        </p>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {FX_OPTIONS.map((o) => (
+            <OptionCard
+              key={o.id}
+              selected={fx === o.id}
+              onPick={() => applyFx(o.id)}
+              title={o.label}
+              hint={o.hint}
+            />
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2 className="mb-1 font-display text-lg text-paper">Значки внизу</h2>
+        <p className="mb-3 text-sm text-muted">Вигляд кнопок нижнього меню.</p>
+        <div className="grid grid-cols-2 gap-2">
+          {ICON_STYLES.map((o) => (
+            <OptionCard
+              key={o.id}
+              selected={icons === o.id}
+              onPick={() => applyIcons(o.id)}
+              title={o.label}
+              hint={o.hint}
+            >
+              <span className="ni-prev mb-3 flex items-center justify-between" data-ipreview={o.id}>
+                {PREVIEW_GLYPHS.map((G, i) => (
+                  <span key={i} className="ni-item" data-active={i === 0}>
+                    <span className="ni-box">
+                      <G />
+                    </span>
+                  </span>
+                ))}
+              </span>
+            </OptionCard>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2 className="mb-1 font-display text-lg text-paper">Шрифт</h2>
+        <p className="mb-3 text-sm text-muted">Квадратний шрифт або класичний, як було раніше.</p>
+        <div className="grid grid-cols-2 gap-2">
+          {FONT_OPTIONS.map((o) => (
+            <OptionCard
+              key={o.id}
+              selected={font === o.id}
+              onPick={() => applyFont(o.id)}
+              title={o.label}
+              hint={o.hint}
+            >
+              <span
+                className="mb-1 block text-2xl text-paper"
+                style={{
+                  fontFamily:
+                    o.id === "square" ? "var(--f-russo), 'Arial Black', sans-serif" : "Georgia, serif",
+                }}
+              >
+                Шкільна дошка
+              </span>
+              <span
+                className="mb-2 block text-sm text-muted"
+                style={{
+                  fontFamily:
+                    o.id === "square"
+                      ? "var(--f-rubik), sans-serif"
+                      : "-apple-system, 'Segoe UI', sans-serif",
+                }}
+              >
+                Привіт! Це приклад тексту.
+              </span>
+            </OptionCard>
+          ))}
+        </div>
       </section>
 
       <section>
